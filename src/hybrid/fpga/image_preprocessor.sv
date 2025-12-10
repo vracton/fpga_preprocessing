@@ -41,7 +41,8 @@ module image_preprocessor #(
 	typedef enum logic [1:0] {
 		S_IDLE,
 		S_PROCESS,
-		S_WAIT_DATA
+		S_WAIT_DATA,
+		S_DONE
 	} state_e;
 
 	state_e state_q;
@@ -104,6 +105,11 @@ module image_preprocessor #(
 				end
 			end
 
+			S_DONE: begin
+				done    <= 1'b1;
+				state_q <= S_IDLE;
+			end
+
 			default: state_q <= S_IDLE;
 			endcase
 		end
@@ -124,8 +130,7 @@ module image_preprocessor #(
 			if (emit_last_pixel) begin
 				out_x_q <= '0;
 				out_y_q <= '0;
-				done    <= 1'b1;
-				state_q <= S_IDLE;
+				state_q <= S_DONE;
 			end else if (out_x_q == TARGET_SIZE - 1) begin
 				out_x_q <= '0;
 				out_y_q <= out_y_q + 10'd1;
@@ -140,36 +145,34 @@ module image_preprocessor #(
 	endfunction
 
 	function automatic logic [SRC_W-1:0] map_coord_x (input logic [9:0] coord);
-		int relative;
-		int unsigned scaled;
+		logic signed [31:0] relative;
+		logic [31:0] scaled;
 		begin
-			relative = coord;
-			relative -= PAD_LEFT;
+			relative = $signed({1'b0, coord}) - $signed(PAD_LEFT);
 			if (relative < 0) begin
 				relative = 0;
 			end
-			scaled = (relative * SCALE_BASE + (SCALE_NUM >> 1)) / SCALE_NUM;
+			scaled = ($unsigned(relative) * SCALE_BASE + (SCALE_NUM >> 1)) / SCALE_NUM;
 			if (scaled > INPUT_WIDTH - 1) begin
 				scaled = INPUT_WIDTH - 1;
 			end
-			map_coord_x = logic'(scaled[SRC_W-1:0]);
+			map_coord_x = scaled[SRC_W-1:0];
 		end
 	endfunction
 
 	function automatic logic [SRC_H-1:0] map_coord_y (input logic [9:0] coord);
-		int relative;
-		int unsigned scaled;
+		logic signed [31:0] relative;
+		logic [31:0] scaled;
 		begin
-			relative = coord;
-			relative -= PAD_TOP;
+			relative = $signed({1'b0, coord}) - $signed(PAD_TOP);
 			if (relative < 0) begin
 				relative = 0;
 			end
-			scaled = (relative * SCALE_BASE + (SCALE_NUM >> 1)) / SCALE_NUM;
+			scaled = ($unsigned(relative) * SCALE_BASE + (SCALE_NUM >> 1)) / SCALE_NUM;
 			if (scaled > INPUT_HEIGHT - 1) begin
 				scaled = INPUT_HEIGHT - 1;
 			end
-			map_coord_y = logic'(scaled[SRC_H-1:0]);
+			map_coord_y = scaled[SRC_H-1:0];
 		end
 	endfunction
 
@@ -177,12 +180,12 @@ module image_preprocessor #(
 		input logic [SRC_W-1:0] x,
 		input logic [SRC_H-1:0] y
 	);
-		int unsigned addr_val;
+		logic [ADDR_WIDTH-1:0] result;
 		begin
-			addr_val  = y;
-			addr_val *= INPUT_WIDTH;
-			addr_val += x;
-			calc_addr = logic'(addr_val[ADDR_WIDTH-1:0]);
+			result = y;
+			result = result * INPUT_WIDTH;
+			result = result + x;
+			calc_addr = result;
 		end
 	endfunction
 
