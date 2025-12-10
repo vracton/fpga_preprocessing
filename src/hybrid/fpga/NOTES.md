@@ -1,3 +1,7 @@
-For this checkpoint, I've implemented an image preprocessor which ingests a dynamic square image size, resizes via nearest neighbor scaling, adds letter boxing, and normalizes before sending the data back.
+This checkpoint has mainly been bug fixes. I wrote a testbench to test the verilog as well as python program to generate the "correct" data. On the first run, (perhaps as should be expected) the testbench failed.
 
-Next, I'll have to implement communication, either USB-UART or MIPI CSI-2, write some testbenches to test the code, and maybe change the resizing algorithm to bilinear scaling.
+One of the big issues was with my `calc_addr(x, y)` and `map_coord_x,y` functions which are intended to take in a 2d coordinate, and then return the corresponding 1d coordinate (if you lined everything in a line) and map output pixel coordinates to the original coordinates respectively. I was using `int`, `int unsigned`, and normal `logic` types. I used these because they are automatically 32 bit and handled sign; however, when adding and multiplying these types together, Icarus Verilog (the compiler I use) was not correctly handling the conversions. So I converted all `int` and `int unsigned` to `logic signed` and `logic`.
+
+Additionally, it turns out that while I had implemented letterboxing correctly (as in the way I intended) in the Verilog code, I had done it incorrectly in the python generator, so I updated the python code to match. Doing so resulted in a **PASS** of the testbench!
+
+Next, I plan to implement the communication between a webcam and the Verilog to get a live example running. If I have time after, I hope to implement bilinear interpolation and integral image calcualtion.
