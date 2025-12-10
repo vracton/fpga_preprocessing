@@ -7,7 +7,7 @@ module image_preprocessor #(
 	parameter int INPUT_WIDTH  = 1080,
 	parameter int INPUT_HEIGHT = 1080,
 	parameter int TARGET_SIZE  = 640,
-	parameter int PAD_VALUE    = 8'd114,
+	parameter int PAD_VALUE    = 8'd0,
 	parameter int ADDR_WIDTH   = $clog2(INPUT_WIDTH * INPUT_HEIGHT)
 ) (
 	input  logic                         clk,
