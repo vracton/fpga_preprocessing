@@ -63,8 +63,28 @@ def compute_letterbox(rgb: np.ndarray, target: int, pad_value: int) -> dict:
     pad_left = (target - new_width) // 2
     pad_top = (target - new_height) // 2
     canvas = np.full((target, target, 3), pad_value, dtype=np.uint8)
-    resized = cv2.resize(rgb, (new_width, new_height), interpolation=cv2.INTER_LINEAR)
-    canvas[pad_top : pad_top + new_height, pad_left : pad_left + new_width] = resized
+    
+    # Custom resize to match RTL coordinate mapping exactly
+    # RTL uses: scaled = (relative * SCALE_BASE + (SCALE_NUM >> 1)) / SCALE_NUM
+    # where SCALE_BASE = max(width, height), SCALE_NUM = target
+    scale_num = target
+    half = scale_num >> 1  # rounding offset used by RTL
+    
+    for out_y in range(target):
+        for out_x in range(target):
+            # Check if inside letterbox region
+            if (out_x >= pad_left and out_x < target - (target - new_width - pad_left) and
+                out_y >= pad_top and out_y < target - (target - new_height - pad_top)):
+                # Map coordinates using RTL formula
+                rel_x = out_x - pad_left
+                rel_y = out_y - pad_top
+                src_x = (rel_x * scale_base + half) // scale_num
+                src_y = (rel_y * scale_base + half) // scale_num
+                # Clamp to valid range
+                src_x = min(src_x, width - 1)
+                src_y = min(src_y, height - 1)
+                canvas[out_y, out_x] = rgb[src_y, src_x]
+    
     return {
         "canvas": canvas,
         "new_width": new_width,
