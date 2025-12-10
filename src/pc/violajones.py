@@ -11,7 +11,7 @@ import cv2
 
 def resolve_cascade_path() -> Path:
 	"""Return absolute path to the Haar cascade file shipped in ../models."""
-	project_root = Path(__file__).resolve().parent.parent
+	project_root = Path(__file__).resolve().parent.parent.parent
 	cascade_path = project_root / "models" / "haarcascade_frontalface_alt2.xml"
 	if not cascade_path.is_file():
 		raise FileNotFoundError(

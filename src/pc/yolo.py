@@ -4,7 +4,7 @@ import torch
 from ultralytics import YOLO
 import time
 
-model = YOLO("../models/model.pt")
+model = YOLO("../../models/model.pt")
 
 cap = cv2.VideoCapture(0)
 

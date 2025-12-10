@@ -1,0 +1,129 @@
+import argparse
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+PAD_DEFAULT = 114
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Generate frame-buffer and golden output vectors for image_preprocessor testbench"
+    )
+    parser.add_argument("--image", type=Path, help="Path to example image (any OpenCV-supported format)")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("../tb/data"),
+        help="Directory where frame_mem.hex and expected_rgb.hex will be written",
+    )
+    parser.add_argument("--input-width", type=int, default=1080, help="Input image width expected by DUT")
+    parser.add_argument("--input-height", type=int, default=1080, help="Input image height expected by DUT")
+    parser.add_argument("--target-size", type=int, default=640, help="Letterbox target dimension (square)")
+    parser.add_argument("--pad-value", type=int, default=PAD_DEFAULT, help="Padding value used during letterbox")
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Save intermediate RGB images (input, resized, letterboxed) next to the vector files for debugging",
+    )
+    return parser.parse_args()
+
+
+def load_or_synthesize_image(path: Path | None, width: int, height: int) -> np.ndarray:
+    if path is not None:
+        img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if img is None:
+            raise FileNotFoundError(f"Could not read image at {path}")
+    else:
+        y_grid, x_grid = np.indices((height, width))
+        img = np.zeros((height, width, 3), dtype=np.uint8)
+        img[..., 0] = (x_grid * 255) // max(1, width - 1)
+        img[..., 1] = (y_grid * 255) // max(1, height - 1)
+        img[..., 2] = ((x_grid + y_grid) * 255) // max(1, width + height - 2)
+    if img.shape[1] != width or img.shape[0] != height:
+        img = cv2.resize(img, (width, height), interpolation=cv2.INTER_LINEAR)
+    return img
+
+
+def write_frame_mem(path: Path, bgr: np.ndarray) -> None:
+    height, width, _ = bgr.shape
+    with path.open("w", encoding="ascii") as f:
+        for y in range(height):
+            for x in range(width):
+                b, g, r = bgr[y, x]
+                f.write(f"{b:02x}{g:02x}{r:02x}\n")
+
+
+def compute_letterbox(rgb: np.ndarray, target: int, pad_value: int) -> dict:
+    height, width, _ = rgb.shape
+    scale_base = max(height, width)
+    new_width = (width * target) // scale_base
+    new_height = (height * target) // scale_base
+    pad_left = (target - new_width) // 2
+    pad_top = (target - new_height) // 2
+    canvas = np.full((target, target, 3), pad_value, dtype=np.uint8)
+    resized = cv2.resize(rgb, (new_width, new_height), interpolation=cv2.INTER_LINEAR)
+    canvas[pad_top : pad_top + new_height, pad_left : pad_left + new_width] = resized
+    return {
+        "canvas": canvas,
+        "new_width": new_width,
+        "new_height": new_height,
+        "pad_left": pad_left,
+        "pad_top": pad_top,
+    }
+
+
+def write_expected_rgb(path: Path, canvas: np.ndarray) -> None:
+    q016 = canvas.astype(np.uint16) * 257
+    with path.open("w", encoding="ascii") as f:
+        for row in q016:
+            for pixel in row:
+                r, g, b = pixel
+                f.write(f"{r:04x}{g:04x}{b:04x}\n")
+
+
+def maybe_save_preview(base_dir: Path, rgb_input: np.ndarray, letterbox_info: dict) -> None:
+    preview_dir = base_dir / "preview"
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(preview_dir / "rgb_input.png"), cv2.cvtColor(rgb_input, cv2.COLOR_RGB2BGR))
+    cv2.imwrite(
+        str(preview_dir / "letterbox.png"),
+        cv2.cvtColor(letterbox_info["canvas"], cv2.COLOR_RGB2BGR),
+    )
+
+
+def main():
+    args = parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    bgr = load_or_synthesize_image(args.image, args.input_width, args.input_height)
+    write_frame_mem(args.output_dir / "frame_mem.hex", bgr)
+
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    letterbox = compute_letterbox(rgb, args.target_size, args.pad_value)
+    write_expected_rgb(args.output_dir / "expected_rgb.hex", letterbox["canvas"])
+
+    meta = {
+        "input_width": args.input_width,
+        "input_height": args.input_height,
+        "target_size": args.target_size,
+        "pad_value": args.pad_value,
+        "new_width": letterbox["new_width"],
+        "new_height": letterbox["new_height"],
+        "pad_left": letterbox["pad_left"],
+        "pad_top": letterbox["pad_top"],
+        "source_image": str(args.image) if args.image else "synthetic_gradient",
+    }
+    with (args.output_dir / "metadata.json").open("w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+
+    if args.preview:
+        maybe_save_preview(args.output_dir, rgb, letterbox)
+
+    print(f"Wrote frame buffer to {(args.output_dir / 'frame_mem.hex').as_posix()}")
+    print(f"Wrote expected RGB data to {(args.output_dir / 'expected_rgb.hex').as_posix()}")
+
+
+if __name__ == "__main__":
+    main()
