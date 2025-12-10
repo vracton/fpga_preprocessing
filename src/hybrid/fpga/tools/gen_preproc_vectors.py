@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-PAD_DEFAULT = 114
+PAD_DEFAULT = 0
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -30,20 +30,29 @@ def parse_args():
     return parser.parse_args()
 
 
-def load_or_synthesize_image(path: Path | None, width: int, height: int) -> np.ndarray:
+def load_or_synthesize_image(path: Path | None, width: int | None, height: int | None) -> np.ndarray:
+    """Load an image or synthesize a gradient test pattern.
+    
+    If path is provided, loads the image and uses its native dimensions
+    (width/height args are ignored). If path is None, synthesizes a gradient
+    image with the specified width/height.
+    """
     if path is not None:
         img = cv2.imread(str(path), cv2.IMREAD_COLOR)
         if img is None:
             raise FileNotFoundError(f"Could not read image at {path}")
+        # Use the image's native dimensions - don't resize
+        return img
     else:
+        # Synthesize gradient image with specified dimensions
+        if width is None or height is None:
+            raise ValueError("width and height must be specified when synthesizing an image")
         y_grid, x_grid = np.indices((height, width))
         img = np.zeros((height, width, 3), dtype=np.uint8)
         img[..., 0] = (x_grid * 255) // max(1, width - 1)
         img[..., 1] = (y_grid * 255) // max(1, height - 1)
         img[..., 2] = ((x_grid + y_grid) * 255) // max(1, width + height - 2)
-    if img.shape[1] != width or img.shape[0] != height:
-        img = cv2.resize(img, (width, height), interpolation=cv2.INTER_LINEAR)
-    return img
+        return img
 
 
 def write_frame_mem(path: Path, bgr: np.ndarray) -> None:
@@ -118,6 +127,10 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     bgr = load_or_synthesize_image(args.image, args.input_width, args.input_height)
+    
+    # Get actual dimensions from loaded image
+    actual_height, actual_width = bgr.shape[:2]
+    
     write_frame_mem(args.output_dir / "frame_mem.hex", bgr)
 
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
@@ -125,8 +138,8 @@ def main():
     write_expected_rgb(args.output_dir / "expected_rgb.hex", letterbox["canvas"])
 
     meta = {
-        "input_width": args.input_width,
-        "input_height": args.input_height,
+        "input_width": actual_width,
+        "input_height": actual_height,
         "target_size": args.target_size,
         "pad_value": args.pad_value,
         "new_width": letterbox["new_width"],
@@ -141,6 +154,8 @@ def main():
     if args.preview:
         maybe_save_preview(args.output_dir, rgb, letterbox)
 
+    print(f"Input image dimensions: {actual_width}x{actual_height}")
+    print(f"Letterbox: {letterbox['new_width']}x{letterbox['new_height']} with padding L={letterbox['pad_left']} T={letterbox['pad_top']}")
     print(f"Wrote frame buffer to {(args.output_dir / 'frame_mem.hex').as_posix()}")
     print(f"Wrote expected RGB data to {(args.output_dir / 'expected_rgb.hex').as_posix()}")
 
