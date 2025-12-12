@@ -112,6 +112,19 @@ def write_expected_rgb(path: Path, canvas: np.ndarray) -> None:
                 f.write(f"{r:04x}{g:04x}{b:04x}\n")
 
 
+def prepare_final_output(rgb: np.ndarray) -> np.ndarray:
+    """Convert RGB to BGR, then to grayscale, and normalize to [0,1] range.
+    
+    Returns:
+        Grayscale image normalized to 0-255 for PNG output
+    """
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    # Normalize to [0,1] then scale back to [0,255] for PNG
+    normalized = gray.astype(np.float32) / 255.0
+    return (normalized * 255).astype(np.uint8)
+
+
 def maybe_save_preview(base_dir: Path, rgb_input: np.ndarray, letterbox_info: dict) -> None:
     preview_dir = base_dir / "preview"
     preview_dir.mkdir(parents=True, exist_ok=True)
@@ -137,6 +150,10 @@ def main():
     letterbox = compute_letterbox(rgb, args.target_size, args.pad_value)
     write_expected_rgb(args.output_dir / "expected_rgb.hex", letterbox["canvas"])
 
+    # Generate final output with BGR conversion and color normalization
+    final_bgr = prepare_final_output(letterbox["canvas"])
+    cv2.imwrite(str(args.output_dir / "final.png"), final_bgr)
+
     meta = {
         "input_width": actual_width,
         "input_height": actual_height,
@@ -158,6 +175,7 @@ def main():
     print(f"Letterbox: {letterbox['new_width']}x{letterbox['new_height']} with padding L={letterbox['pad_left']} T={letterbox['pad_top']}")
     print(f"Wrote frame buffer to {(args.output_dir / 'frame_mem.hex').as_posix()}")
     print(f"Wrote expected RGB data to {(args.output_dir / 'expected_rgb.hex').as_posix()}")
+    print(f"Wrote final grayscale image to {(args.output_dir / 'final.png').as_posix()}")
 
 
 if __name__ == "__main__":

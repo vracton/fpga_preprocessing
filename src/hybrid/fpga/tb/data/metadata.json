@@ -1,11 +1,11 @@
 {
-  "input_width": 1080,
-  "input_height": 1920,
+  "input_width": 640,
+  "input_height": 960,
   "target_size": 640,
   "pad_value": 0,
-  "new_width": 360,
+  "new_width": 426,
   "new_height": 640,
-  "pad_left": 140,
+  "pad_left": 107,
   "pad_top": 0,
-  "source_image": "synthetic_gradient"
+  "source_image": "C:\\Users\\vract\\Downloads\\subway_surfers_large_SxPOt.jpg"
 }

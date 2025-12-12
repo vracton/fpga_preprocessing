@@ -2,7 +2,7 @@
 
 module image_preprocessor_tb;
 	localparam int INPUT_WIDTH   = 1080;
-	localparam int INPUT_HEIGHT  = 1920;
+	localparam int INPUT_HEIGHT  = 1080;
 	localparam int TARGET_SIZE   = 640;
 	localparam int PAD_VALUE     = 8'd0;
 	localparam int INPUT_PIXELS  = INPUT_WIDTH * INPUT_HEIGHT;
